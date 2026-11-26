@@ -271,6 +271,7 @@ router.delete(
  */
 router.get(
   "/role/:roleId",
+  authAccess,
   permsController.geAllByRoleId,
 );
 

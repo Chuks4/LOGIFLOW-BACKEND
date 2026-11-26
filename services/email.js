@@ -32,7 +32,7 @@ class EmailServices {
         subject: data.subject,
         html: data.html,
       };
-      const result = await this.transporter.sendMail(data);
+      const result = await this.transporter.sendMail(options);
       logger.info("Email sent successfully", { messageId: result.messageId });
       return { status: true, result };
     } catch (err) {

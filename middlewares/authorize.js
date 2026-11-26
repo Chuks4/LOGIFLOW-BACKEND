@@ -9,7 +9,8 @@ const hasAccessTo = (resource, action) => {
         .json({ message: "You are not authorized to perform this action" });
     }
 
-    const roleId = req.user.roleId;
+    const roleId = req.user?.roleId;
+    console.log("REQUEST USER ", req.user)
     if (!roleId) {
       return res
         .status(403)

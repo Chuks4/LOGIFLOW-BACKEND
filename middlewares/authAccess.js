@@ -31,6 +31,8 @@ const authAccess = (req, res, next) => {
       });
     }
 
+    console.log("emailVerified:", decoded.emailVerified, typeof decoded.emailVerified);
+
     next();
   } catch (error) {
     if (error.name === "TokenExpiredError") {

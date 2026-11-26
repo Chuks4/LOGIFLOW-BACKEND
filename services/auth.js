@@ -44,6 +44,9 @@ const login = async (email, password, options = {}) => {
 
   const isPasswordValid = await bcrypt.compare(password, user.password);
   if (!isPasswordValid) errorMsg("Invalid Credentials");
+  if (!user.emailVerified) {
+    errorMsg("Please verify your email before logging in", 403);
+  }
 
   const payload = {
     id: user.id,
