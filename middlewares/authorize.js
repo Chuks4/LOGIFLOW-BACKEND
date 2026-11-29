@@ -10,7 +10,6 @@ const hasAccessTo = (resource, action) => {
     }
 
     const roleId = req.user?.roleId;
-    console.log("REQUEST USER ", req.user)
     if (!roleId) {
       return res
         .status(403)

@@ -27,7 +27,7 @@ class EmailServices {
   async sendEmail(data) {
     try {
       const options = {
-        from: data.from || process.env.SMTP_USERNAME,
+        from: data.from || process.env.EMAIL_FROM,
         to: data.to,
         subject: data.subject,
         html: data.html,
