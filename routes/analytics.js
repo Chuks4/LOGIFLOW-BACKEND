@@ -5,8 +5,8 @@ const { hasAccessTo } = require("../middlewares/authorize");
 
 router.get(
   "/overview",
+   authAccess,
   hasAccessTo("dashboard", "read"),
-  authAccess,
   analyticsController.getOverview,
 );
 router.get(
