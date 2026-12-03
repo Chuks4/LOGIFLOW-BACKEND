@@ -22,6 +22,7 @@ const getAll = async (req, res) => {
     const shipments = await shipmentService.getAll(req.query);
     return res.status(200).json({ status: true, data: shipments });
   } catch (error) {
+    console.log("ERROR ", error);
     if (error.status) {
       return res
         .status(error.status)

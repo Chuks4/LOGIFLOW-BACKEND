@@ -3,47 +3,16 @@ const shipmentRepository = require("../repositories/shipments");
 const { generateTrackingNumber, errorMsg } = require("../utils/util");
 const userRepository = require("../repositories/user");
 const shipItemsRepository = require("../repositories/shipments_items");
-const shipmentStatusHistoryRepo = require("../repositories/shipments_status_history");
-const db = require("../models");
 const { enqueueShipmentUpdateEmail } = require("../queues/email");
 const shipmentUpdateMail = require("../utils/emailTemplates/shipmentUpdateMail");
 const { createNotification } = require("../services/notifications");
 const { NOTIFICATION_TYPES } = require("../constants/notifications");
-
-const STATUS_HISTORY_MAPPING = {
-  Pending: {
-    event: "Shipment Created",
-    notes: "Shipment has been created and is pending pickup",
-  },
-  Confirmed: {
-    event: "Shipment Confirmed",
-    notes: "Shipment has been confirmed and is ready to be assigned",
-  },
-  Assigned: {
-    event: "Shipment Assigned",
-    notes: "Shipment has been assigned to a driver",
-  },
-  "Picked Up": {
-    event: "Shipment Picked up",
-    notes: "Shipment has been picked up by the driver",
-  },
-  "In Transit": {
-    event: "Shipment in Transit",
-    notes: "Shipment is in transit",
-  },
-  Delivered: {
-    event: "Shipment delivered",
-    notes: "Shipment has been delivered",
-  },
-  Cancelled: {
-    event: "Shipment cancelled",
-    notes: "Shipment has been cancelled",
-  },
-  Returned: {
-    event: "Shipment returned",
-    notes: "Shipment has been returned",
-  },
-};
+const {
+  recordStatusHistory,
+  STATUS_HISTORY_MAPPING,
+} = require("./shipmentStatusHistory");
+const paymentService = require("./payments");
+const db = require("../models");
 
 const ALLOWED_TRANSITIONS = {
   Pending: ["Confirmed", "Cancelled"],
@@ -54,37 +23,6 @@ const ALLOWED_TRANSITIONS = {
   Delivered: [],
   Cancelled: [],
   Returned: [],
-};
-
-const recordStatusHistory = async (shipmentId, status, options = {}) => {
-  const { updatedBy, transaction } = options;
-  const shipment = await shipmentRepository.findById(shipmentId, {
-    transaction,
-  });
-
-  if (!shipment) errorMsg("Shipment not found", 404);
-
-  const { event, notes } = STATUS_HISTORY_MAPPING[status];
-  const record = await shipmentStatusHistoryRepo.findOne({
-    where: { shipmentId, status },
-    transaction,
-  });
-
-  if (record) {
-    await record.update({ event, notes }, { transaction });
-    return await shipmentStatusHistoryRepo.findById(record.id, { transaction });
-  } else {
-    return await shipmentStatusHistoryRepo.create(
-      {
-        shipmentId,
-        status,
-        event,
-        notes,
-        updatedBy,
-      },
-      { transaction },
-    );
-  }
 };
 
 const updateStatus = async (userId, shipmentId, status) => {
@@ -169,8 +107,7 @@ const assignDriverShipment = async (dispatcherId, shipmentId, driverId) => {
       },
       transaction,
     });
-    if (hasShipmentAssigned)
-      errorMsg("Driver has an assigned shipment", 400);
+    if (hasShipmentAssigned) errorMsg("Driver has an assigned shipment", 400);
 
     await shipment.update(
       { driverId, dispatcherId, status: "Assigned" },
@@ -231,6 +168,7 @@ const create = async (data, customerId) => {
       pickupLongitude,
       deliveryLatitude,
       deliveryLongitude,
+      estimatedCost,
       items = [],
     } = data;
 
@@ -297,15 +235,10 @@ const create = async (data, customerId) => {
       await shipItemsRepository.create(data, { transaction });
     }
 
-    return await shipmentRepository.findById(shipment.id, {
-      include: [
-        {
-          model: db.shipment_items,
-          as: "items",
-          required: true,
-        },
-      ],
-      transaction,
+    return await paymentService.initPayment({
+      email: customer.email,
+      amount: Number(estimatedCost),
+      shipment,
     });
   });
 };

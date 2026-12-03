@@ -5,29 +5,6 @@ const {
 } = require("../services/webhookEvents");
 const { enqueuePaymentWebhook } = require("../queues/payments");
 
-const initPayment = async (req, res) => {
-  try {
-    const { email } = req.user;
-    const { amount, shipmentId } = req.body;
-    const data = await paymentService.initPayment({
-      amount,
-      shipmentId,
-      email,
-    });
-    return res.status(200).json({ status: true, data });
-  } catch (error) {
-    if (error.status) {
-      return res
-        .status(error.status)
-        .json({ status: false, message: error.message });
-    }
-
-    return res
-      .status(500)
-      .json({ status: false, message: "Internal server error" });
-  }
-};
-
 const processPaymentWebhooks = async (req, res) => {
   try {
     const body = req.body;
@@ -50,6 +27,7 @@ const processPaymentWebhooks = async (req, res) => {
     if (created) {
       // Enqueue payment webhook
       await enqueuePaymentWebhook(parsedBody);
+      console.log("Payment webhook enqueued", parsedBody);
       return res.send(200);
     }
 
@@ -104,7 +82,6 @@ const getById = async (req, res) => {
 };
 
 module.exports = {
-  initPayment,
   processPaymentWebhooks,
   userPaymentsHistory,
   getById,

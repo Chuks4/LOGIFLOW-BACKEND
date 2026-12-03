@@ -5,7 +5,7 @@ const paymentQueue = new Queue("payments", { connection });
 
 const enqueuePaymentWebhook = async (paymentData) => {
   return await paymentQueue.add("payment-webhook", paymentData, {
-    attempts: 1,
+    attempts: 3,
   });
 };
 

@@ -3,6 +3,12 @@ const shipmentController = require("../controllers/shipments");
 const { authAccess } = require("../middlewares/authAccess");
 const { validateCreateShipment } = require("../validators/shipments");
 const { hasAccessTo } = require("../middlewares/authorize");
+const rateLimiter = require("../middlewares/rateLimit");
+
+const limiterRate = rateLimiter({
+  max: 20, // Limit each IP to 10 payment initialization requests per `time` window
+  message: "Too many attempts, please try again after 15 minutes",
+});
 
 /**
  * @swagger
@@ -118,8 +124,9 @@ const { hasAccessTo } = require("../middlewares/authorize");
  */
 router.post(
   "/",
+  limiterRate,
   authAccess,
-  hasAccessTo("shipments", "create"),
+  // hasAccessTo("shipments", "create"),
   validateCreateShipment,
   shipmentController.create,
 );

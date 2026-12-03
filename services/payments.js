@@ -1,6 +1,7 @@
 const { Op } = require("sequelize");
 const { isEmailValid, errorMsg } = require("../utils/util");
 const axios = require("axios");
+const db = require("../models");
 const paymentRepo = require("../repositories/payments");
 const {
   payment_baseUrl,
@@ -9,8 +10,8 @@ const {
 } = require("../config/payment.config");
 const userRepo = require("../repositories/user");
 const shipmentRepo = require("../repositories/shipments");
-const db = require("../models");
-const { recordStatusHistory } = require("./shipments");
+
+const { recordStatusHistory } = require("./shipmentStatusHistory");
 const { enqueuePaymentUpdateMail } = require("../queues/email");
 const {
   paymentStatusMail,
@@ -25,18 +26,20 @@ const createReference = () => {
   return `TXN-LOGIFLOW-${reference}-${rand}`;
 };
 
-const initPayment = async (data) => {
-  const { email, amount, shipmentId } = data;
+const initPayment = async (data, transaction) => {
+  const { email, amount, shipment } = data;
   try {
     if (!email || !amount) errorMsg("Email and amount are required");
 
     if (!isEmailValid(email)) errorMsg("Invalid email");
 
-    const user = await userRepo.findByEmail(email);
+    const user = await userRepo.findByEmail(email, { transaction });
     if (!user) errorMsg("User not found", 404);
 
-    const shipment = await shipmentRepo.findById(shipmentId);
-    if (!shipment) errorMsg("Shipment not found", 404);
+    if (!shipment) {
+      console.log("HERE", shipment);
+      errorMsg("Shipment not found", 404);
+    }
 
     const reference = createReference();
     const parsedAmount = parseInt(amount) * 100;
@@ -45,7 +48,7 @@ const initPayment = async (data) => {
     const metadata = {
       customerId: user.id,
       amount,
-      shipmentId: shipment.id,
+      shipmentId: shipment?.id,
       reference,
       email,
     };
@@ -72,15 +75,19 @@ const initPayment = async (data) => {
     );
 
     if (data.status) {
-      await paymentRepo.create({
-        reference,
-        amount,
-        currency,
-        metadata: JSON.stringify(metadata),
-        shipmentId,
-        userId: user.id,
-        paymentMethod: "card",
-      });
+      await paymentRepo.create(
+        {
+          reference,
+          amount,
+          currency,
+          metadata: JSON.stringify(metadata),
+          shipmentId: shipment?.id,
+          userId: user.id,
+          paymentMethod: "card",
+          status: "pending",
+        },
+        { transaction },
+      );
     }
 
     return {
@@ -104,8 +111,8 @@ const handlePaymentSuccess = async (data) => {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
-    if (!payment) errorMsg("Payment not found", 404);
 
+    if (!payment) errorMsg("Payment not found", 404);
     if (payment.status === "completed") errorMsg("Payment already processed");
 
     const shipment = await shipmentRepo.findById(shipmentId, {
@@ -148,7 +155,7 @@ const handlePaymentSuccess = async (data) => {
     // Emit notification to customer
     await createNotification({
       type: NOTIFICATION_TYPES.payments.PAYMENT_SUCCESS.title,
-      userId: customer.id,
+      userId: payment.userId,
       message: NOTIFICATION_TYPES.payments.PAYMENT_SUCCESS.message,
       title: NOTIFICATION_TYPES.payments.PAYMENT_SUCCESS.title
         .split("_")
@@ -172,20 +179,21 @@ const handlePaymentFailure = async (data) => {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
-    if (!payment) errorMsg("Payment not found", 404);
 
+    if (!payment) errorMsg("Payment not found", 404);
     if (payment.status === "failed") errorMsg("Payment already processed");
 
     const shipment = await shipmentRepo.findById(shipmentId, {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+
     if (!shipment) errorMsg("Shipment not found", 404);
 
     await payment.update(
       {
         status: "failed",
-        paidAt: paid_at,
+        paidAt: new Date(paid_at),
         paymentMethod: channel,
         currency,
       },
@@ -210,7 +218,7 @@ const handlePaymentFailure = async (data) => {
     // Emit notification to customer
     await createNotification({
       type: NOTIFICATION_TYPES.payments.PAYMENT_FAILED.title,
-      userId: customer.id,
+      userId: payment.userId,
       message: NOTIFICATION_TYPES.payments.PAYMENT_FAILED.message,
       title: NOTIFICATION_TYPES.payments.PAYMENT_FAILED.title
         .split("_")
